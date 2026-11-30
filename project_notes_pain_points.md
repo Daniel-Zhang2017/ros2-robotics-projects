@@ -52,6 +52,7 @@
 
 **核心思想**：检测目标在图像中的位置，取 mask 中心或 bbox 中心，结合深度图得到三维点，然后以固定朝向去抓。
 
+```text
 RGB 图 ──→ YOLO 检测 ──→ 目标 mask ──→ 取中心像素 (u, v)
     │                                          ↓
     └──────→ 深度图 ─────────────────────→ 读取 Z
@@ -72,6 +73,7 @@ Z = Z
 
 **核心思想**：利用 CAD 模型和 RGB-D 图像，估计目标的完整 6DoF 位姿（位置 + 朝向）。本项目默认的分割权重是课程自训练的 assets/models/yolo26s-seg_finetuned.pt（ultralytics 当前固定 8.4.77，以最新代码为准），它只负责生成种子 mask，抓取位姿始终来自 FoundationPose。
 
+```text
 RGB 图 ──→ YOLO 分割 ──→ 目标 mask
     │                              ↓
     └──────→ 深度图 + CAD 模型 ──→ FoundationPose
