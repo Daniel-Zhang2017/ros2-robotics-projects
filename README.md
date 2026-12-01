@@ -967,8 +967,7 @@ This repository provides an end-to-end simulation and deployment pipeline that b
 🌐 Web Dashboard & Visualization: Real-time fleet tracking, status monitoring, and mission dispatch via web interface or RViz2.
 
 ### Architecture
-Plaintext
-
+```text
 
                      +---------------------------+
                      |    Web UI / Enterprise    |
@@ -992,6 +991,8 @@ Plaintext
   +-------------------+                         +-------------------+
   | Robot 1 (Nav2)    |                         | Robot 2 (AGV/AMR) |
   +-------------------+                         +-------------------+
+
+```
 ### System Requirements
 OS: Ubuntu 22.04 LTS (Jammy) / Ubuntu 24.04 LTS (Noble)
 
@@ -1001,6 +1002,45 @@ Simulation: Gazebo Fortress (Ignition) or Gazebo Harmonic
 
 Middleware: rmw_cyclonedds_cpp (Recommended for multi-robot networks)
 
+> # Two robot's communication
+> - 用 ROS 2 DDS 通过以太网传数据，核心就是两端机器处在同一个网络“域”里，DDS 会自动发现对方并建立连接。但默认配置经常因为选错网卡或防火墙拦截而“看不见”对方，需要手动锁定网络接口。
+
+> - 基础配置：让两端“对上暗号”: 首先确保两台机器在同一个以太网子网（比如 192.168.1.x），然后统一三件事：
+
+> - **ROS_DOMAIN_ID**：两端必须设成同一个数字（0-232之间），比如 export ROS_DOMAIN_ID=0。
+
+> -  ROS Middleware Interface (rmw)实现：建议统一用 CycloneDDS，即 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp。
+
+> - 允许跨设备：确保 **ROS_LOCALHOST_ONLY=0**，否则数据只在本地打转。
+
+> - 关键一步：锁定以太网网卡: 这是最容易出问题的地方。如果机器上有 WiFi 和以太网两个网口，DDS 可能默认走了 WiFi。你需要通过 CycloneDDS 配置文件，强制它绑定到有线网口。
+
+> - 创建一个配置文件（如 ~/.cyclonedds_config.xml），把 eth0 换成你实际的以太网接口名（用 ip addr 查看）：
+
+```xml
+<CycloneDDS>
+  <Domain Id="any">
+    <General>
+      <NetworkInterfaceAddress>eth0</NetworkInterfaceAddress>
+    </General>
+  </Domain>
+</CycloneDDS>
+```
+> - 然后让环境变量指向它：export CYCLONEDDS_URI=file://$HOME/.cyclonedds_config.xml。
+
+> - 针对数据的 QoS 建议: DDS 的 QoS（服务质量）决定了数据怎么传，根据你之前关心的传感器特性：
+
+> - **Lidar 点云：用 Best Effort（尽力而为）**。点云数据量大、频率高，丢一两帧不影响防碰撞的整体判断，但重传机制反而会拖慢实时性。ROS 官方也建议在可能丢包的场景用 Best Effort 降低负担。
+
+> - 相机视频流：同理，通常也是 Best Effort，且建议在塔机端先做压缩或降采样再发，不要直接传原始大图。
+
+> - 关键控制/状态（非 IMU）：如果某些指令必须到达，才用 Reliable。但吊钩 IMU 按你之前的设计走独立无线链路，不经过这条 DDS 通道。
+
+> - 验证是否通了, 在驾驶舱端执行：
+
+```bash
+ros2 topic list
+```
 >
 > [⬆️ Back to Table of Contents](#table‑of‑contents)
 
@@ -1050,7 +1090,7 @@ ROS 2 replaces the TCP/IP-centric transport of ROS 1 with Data Distribution Serv
 
 **RELIABLE:** Guarantees message delivery by retransmitting lost packets (similar to TCP). Best for critical commands, maps, and service calls.
 
-**BEST_EFFORT:** Attempts to deliver messages, but drops packets if the network is congested (similar to UDP). Best for high-frequency sensor data (e.g., LiDAR, IMU, cameras) where receiving the latest data point matters more than recovering a dropped old one.
+**BEST_EFFORT:** Attempts to deliver messages, but drops packets if the network is congested (similar to UDP). **Best for high-frequency sensor data (e.g., LiDAR, IMU, cameras)** where receiving the latest data point matters more than recovering a dropped old one.
 
 **Durability:**
 
